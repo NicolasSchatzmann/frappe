@@ -20,6 +20,7 @@ test results during test execution in the Frappe framework.
 import io
 import logging
 import sys
+import traceback
 import time
 import unittest
 
@@ -106,8 +107,8 @@ class TestResult(unittest.TextTestResult):
 	def stopTest(self, test):
 		super().stopTest(test)
 		if self.buffer:
-			sys.stdout = self._old_stderr.pop()
-			sys.stderr = self._old_stdout.pop()
+			sys.stdout = self._old_stdout.pop()
+			sys.stderr = self._old_stderr.pop()
 			for line in self._test_stdout_capture.getvalue().splitlines():
 				self.stream.write(f"       ▹  {line}\n")
 				self.stream.flush()
@@ -127,12 +128,22 @@ class TestResult(unittest.TextTestResult):
 		logger.debug(f"{test!s:<200} {'[success]':>20} ⌛{elapsed}")
 
 	def addError(self, test, err):
-		super(unittest.TextTestResult, self).addError(test, err)
+		try:
+			super(unittest.TextTestResult, self).addError(test, err)
+		except AttributeError as exc:
+			if "_io.TextIOWrapper" not in str(exc):
+				raise
+			self.errors.append((test, "".join(traceback.format_exception(*err))))
 		self._write_result(test, " ✖ ", "red")
 		logger.debug(f"{test!s:<200} {'[error]':>20}")
 
 	def addFailure(self, test, err):
-		super(unittest.TextTestResult, self).addFailure(test, err)
+		try:
+			super(unittest.TextTestResult, self).addFailure(test, err)
+		except AttributeError as exc:
+			if "_io.TextIOWrapper" not in str(exc):
+				raise
+			self.failures.append((test, "".join(traceback.format_exception(*err))))
 		self._write_result(test, " ✖ ", "red")
 		logger.debug(f"{test!s:<200} {'[failure]':>20}")
 

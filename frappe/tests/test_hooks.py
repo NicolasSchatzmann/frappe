@@ -119,8 +119,33 @@ class TestHooks(IntegrationTestCase):
 		from frappe.utils.fixtures import export_fixtures
 
 		app = "frappe"
-		if os.path.isdir(frappe.get_app_path(app, "fixtures")):
-			shutil.rmtree(frappe.get_app_path(app, "fixtures"))
+		fixtures_path = frappe.get_app_path(app, "fixtures")
+		sentinel = object()
+		original_fixtures = getattr(hooks, "fixtures", sentinel)
+		original_fixture_auto_order = getattr(hooks, "fixture_auto_order", sentinel)
+
+		def clear_hooks_cache():
+			frappe.local.request_cache.pop(frappe._load_app_hooks, None)
+
+		def cleanup():
+			if os.path.isdir(fixtures_path):
+				shutil.rmtree(fixtures_path)
+			if original_fixtures is sentinel:
+				if hasattr(hooks, "fixtures"):
+					del hooks.fixtures
+			else:
+				hooks.fixtures = original_fixtures
+			if original_fixture_auto_order is sentinel:
+				if hasattr(hooks, "fixture_auto_order"):
+					del hooks.fixture_auto_order
+			else:
+				hooks.fixture_auto_order = original_fixture_auto_order
+			clear_hooks_cache()
+
+		self.addCleanup(cleanup)
+
+		if os.path.isdir(fixtures_path):
+			shutil.rmtree(fixtures_path)
 
 		# use any set of core doctypes for test purposes
 		hooks.fixtures = [
@@ -132,8 +157,7 @@ class TestHooks(IntegrationTestCase):
 		# every call to frappe.get_hooks loads the hooks module into cache
 		# therefor the cache has to be invalidated after every manual overwriting of hooks
 		# TODO replace with a more elegant solution if there is one or build a util function for this purpose
-		if frappe._load_app_hooks in frappe.local.request_cache.keys():
-			del frappe.local.request_cache[frappe._load_app_hooks]
+		clear_hooks_cache()
 		self.assertEqual([False], frappe.get_hooks("fixture_auto_order", app_name=app))
 		self.assertEqual(
 			[
@@ -151,14 +175,14 @@ class TestHooks(IntegrationTestCase):
 		)
 
 		hooks.fixture_auto_order = True
-		del frappe.local.request_cache[frappe._load_app_hooks]
+		clear_hooks_cache()
 		self.assertEqual([True], frappe.get_hooks("fixture_auto_order", app_name=app))
 
-		shutil.rmtree(frappe.get_app_path(app, "fixtures"))
+		shutil.rmtree(fixtures_path)
 		export_fixtures(app)
 		self.assertCountEqual(
 			["1_user.json", "2_contact.json", "3_role.json"],
-			os.listdir(frappe.get_app_path(app, "fixtures")),
+			os.listdir(fixtures_path),
 		)
 
 		hooks.fixtures = [
@@ -168,21 +192,21 @@ class TestHooks(IntegrationTestCase):
 		]
 		hooks.fixture_auto_order = False
 
-		del frappe.local.request_cache[frappe._load_app_hooks]
-		shutil.rmtree(frappe.get_app_path(app, "fixtures"))
+		clear_hooks_cache()
+		shutil.rmtree(fixtures_path)
 		export_fixtures(app)
 		self.assertCountEqual(
 			["my_prefix_user.json", "contact.json", "role.json"],
-			os.listdir(frappe.get_app_path(app, "fixtures")),
+			os.listdir(fixtures_path),
 		)
 
 		hooks.fixture_auto_order = True
-		del frappe.local.request_cache[frappe._load_app_hooks]
-		shutil.rmtree(frappe.get_app_path(app, "fixtures"))
+		clear_hooks_cache()
+		shutil.rmtree(fixtures_path)
 		export_fixtures(app)
 		self.assertCountEqual(
 			["1_my_prefix_user.json", "2_contact.json", "3_role.json"],
-			os.listdir(frappe.get_app_path(app, "fixtures")),
+			os.listdir(fixtures_path),
 		)
 
 

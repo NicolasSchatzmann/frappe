@@ -52,7 +52,9 @@ def get_print(
 		# if arg is passed, use that, else get setting from print format
 		if pdf_generator is None:
 			pdf_generator = (
-				frappe.get_cached_value("Print Format", print_format, "pdf_generator") or "wkhtmltopdf"
+				frappe.get_cached_value("Print Format", print_format, "pdf_generator")
+				or frappe.get_cached_value("Print Settings", "Print Settings", "pdf_generator")
+				or "wkhtmltopdf"
 			)
 		local.form_dict.pdf_generator = pdf_generator
 
